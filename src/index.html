@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>寸法公差の積み上げ</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="mast"><div class="mast-inner"><span class="brand"><i aria-hidden="true"></i>寸法設計ノート</span><nav aria-label="ページ内移動"><a href="#editor">入力</a><a href="#results">計算結果</a></nav></div></header>
+  <main>
+    <header class="intro"><h1>寸法公差の積み上げ</h1><p>各寸法を足し引きして、基準寸法和と、指定した公差で取り得る両端の値を求めます。</p></header>
+    <div class="workspace">
+      <section id="editor" class="panel" aria-labelledby="editor-title">
+        <header class="panel-head"><h2 id="editor-title">寸法の入力</h2><span class="unit">単位 mm</span></header>
+        <div class="setup">
+          <label for="preset">計算例<select id="preset"><option value="stack">段差の積み上げ</option><option value="clearance">穴と軸のすきま</option></select></label>
+          <button type="button" id="reset">選択中の例に戻す</button>
+          <label for="mode" class="mode">計算の用途<select id="mode"><option value="stack">一般の寸法和</option><option value="clearance">すきま（穴径 − 部品径）</option></select></label>
+        </div>
+        <p class="guide" id="mode-help"></p>
+        <div class="input-guide"><p>基準長さに、下側偏差・上側偏差をそれぞれ加えます。対称公差は大きさを 1 つ入力します。</p><details><summary>数値の書き方</summary><p>整数部は 12 桁、小数部は 6 桁まで。小数点は半角の「.」です。例：10、.08、−.004。指数表記、カンマ、桁区切りは使えません。非対称公差の両偏差は同じ符号でも入力できます。</p></details></div>
+        <div id="rows"></div>
+        <div class="row-actions"><button type="button" id="add-row">＋ 寸法を追加</button><span id="row-count"></span></div>
+        <p id="status" role="status" aria-live="polite" aria-atomic="true">計算画面を読み込み中です。</p>
+        <noscript><p>計算には JavaScript を有効にしてください。</p></noscript>
+      </section>
+      <section id="results" class="panel result-panel" aria-labelledby="result-title">
+        <header class="panel-head"><h2 id="result-title">計算結果</h2><span class="method">ワーストケース</span></header>
+        <p id="empty-result" class="empty">有効な寸法を入力すると結果が表示されます。</p>
+        <div id="report" hidden>
+          <div class="metrics">
+            <div class="nominal-cell"><h3 id="nominal-label">基準寸法和</h3><div id="nominal" class="number"></div></div>
+            <div><h3>最悪下限</h3><div id="min" class="number"></div></div><div><h3>最悪上限</h3><div id="max" class="number"></div></div>
+          </div>
+          <div class="deviation"><span>基準からの偏差</span><strong id="variation"></strong></div>
+          <figure><figcaption id="chart-title">寸法和の範囲</figcaption>
+            <svg id="chart" width="100%" height="76" aria-labelledby="chart-title chart-note" role="img">
+              <line class="track" x1="5%" x2="95%" y1="36" y2="36"/>
+              <line id="interval" class="interval" y1="36" y2="36"/>
+              <g class="caps"><line id="cap-low" y1="28" y2="44"/><line id="cap-high" y1="28" y2="44"/></g>
+              <g id="zero-mark"><line id="zero-axis" y1="7" y2="51"/><text id="zero-text" y="68">0 mm</text></g>
+              <line id="nominal-stem" class="stem" y1="16" y2="35"/><circle id="nominal-dot" class="dot" cy="15" r="4"/>
+            </svg><p id="chart-note"></p>
+          </figure>
+          <p id="assessment"></p>
+          <h3 class="subhead">寸法ごとの寄与</h3><div id="contributions"></div>
+          <details class="equations" id="equations"><summary>代入式を表示</summary><pre id="substitution"></pre></details>
+        </div>
+        <p class="verification">計算は入力した寸法範囲に基づきます。実部品の寸法と組付けは未検証です。</p>
+      </section>
+    </div>
+  </main>
+  <template id="row-template">
+    <fieldset class="dimension"><legend></legend>
+      <div class="row-head"><span class="row-role"></span><button type="button" class="remove">削除</button></div>
+      <div class="fields">
+        <label class="name-field">寸法名<input data-key="name" type="text" autocomplete="off" placeholder="寸法名"></label>
+        <label>演算<select data-key="sign"><option value="+">＋ 加算</option><option value="-">− 減算</option></select></label>
+        <label>基準長さ <small>mm</small><input data-key="length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+        <label>公差の形式<select data-key="kind"><option value="symmetric">対称 ±t</option><option value="asymmetric">非対称</option></select></label>
+        <label data-part="symmetric">公差の大きさ t <small>mm</small><input data-key="tolerance" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+        <label data-part="asymmetric">下側偏差 <small>mm</small><input data-key="lower" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+        <label data-part="asymmetric">上側偏差 <small>mm</small><input data-key="upper" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
+      </div><p class="row-error" hidden></p>
+    </fieldset>
+  </template>
+  <script type="module">
+    const status = document.getElementById('status');
+    try {
+      if (location.protocol === 'file:') {
+        const entry = document.createElement('script');
+        entry.src = './offline-entry.js';
+        entry.onerror = () => { status.textContent = '配布版を作成し、dist/tolerance-stack/index.html を開いてください。'; };
+        document.head.append(entry);
+      } else {
+        const [model, ui] = await Promise.all([import('./model.mjs'), import('./main.mjs')]);
+        ui.start(model);
+      }
+    } catch { status.textContent = '計算画面を読み込めませんでした。配布ファイルを確認してください。'; }
+  </script>
+</body>
+</html>
