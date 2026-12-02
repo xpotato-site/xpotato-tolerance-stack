@@ -8,53 +8,56 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <header class="mast"><div class="mast-inner"><span class="brand"><i aria-hidden="true"></i>寸法設計ノート</span><nav aria-label="ページ内移動"><a href="#editor">入力</a><a href="#results">計算結果</a></nav></div></header>
+  <header class="mast"><div class="mast-inner"><span class="brand">寸法設計ノート</span><nav aria-label="ページ内移動"><a href="#editor">入力</a><a href="#results">計算結果</a></nav></div></header>
   <main>
-    <header class="intro"><h1>寸法公差の積み上げ</h1><p>各寸法を足し引きして、基準寸法和と、指定した公差で取り得る両端の値を求めます。</p></header>
+    <header class="intro"><h1>寸法公差の積み上げ</h1></header>
+    <div class="setup" role="group" aria-label="計算の設定">
+      <label for="preset">計算例<select id="preset"><option value="stack">段差の積み上げ</option><option value="clearance">穴と軸のすきま</option></select></label>
+      <button type="button" id="reset">選択中の例に戻す</button>
+      <label for="mode" class="mode">計算の用途<select id="mode" aria-describedby="mode-help"><option value="stack">一般の寸法和</option><option value="clearance">すきま（穴径 − 部品径）</option></select></label>
+    </div>
+    <p class="guide" id="mode-help"></p>
     <div class="workspace">
-      <section id="editor" class="panel" aria-labelledby="editor-title">
-        <header class="panel-head"><h2 id="editor-title">寸法の入力</h2><span class="unit">単位 mm</span></header>
-        <div class="setup">
-          <label for="preset">計算例<select id="preset"><option value="stack">段差の積み上げ</option><option value="clearance">穴と軸のすきま</option></select></label>
-          <button type="button" id="reset">選択中の例に戻す</button>
-          <label for="mode" class="mode">計算の用途<select id="mode"><option value="stack">一般の寸法和</option><option value="clearance">すきま（穴径 − 部品径）</option></select></label>
-        </div>
-        <p class="guide" id="mode-help"></p>
-        <div class="input-guide"><p>基準長さに、下側偏差・上側偏差をそれぞれ加えます。対称公差は大きさを 1 つ入力します。</p><details><summary>数値の書き方</summary><p>整数部は 12 桁、小数部は 6 桁まで。小数点は半角の「.」です。例：10、.08、−.004。指数表記、カンマ、桁区切りは使えません。非対称公差の両偏差は同じ符号でも入力できます。</p></details></div>
-        <div id="rows"></div>
-        <div class="row-actions"><button type="button" id="add-row">＋ 寸法を追加</button><span id="row-count"></span></div>
-        <p id="status" role="status" aria-live="polite" aria-atomic="true">計算画面を読み込み中です。</p>
-        <noscript><p>計算には JavaScript を有効にしてください。</p></noscript>
-      </section>
-      <section id="results" class="panel result-panel" aria-labelledby="result-title">
+      <section id="results" class="panel result-panel" aria-labelledby="result-title" tabindex="-1">
         <header class="panel-head"><h2 id="result-title">計算結果</h2><span class="method">ワーストケース</span></header>
         <p id="empty-result" class="empty">有効な寸法を入力すると結果が表示されます。</p>
         <div id="report" hidden>
-          <div class="metrics">
-            <div class="nominal-cell"><h3 id="nominal-label">基準寸法和</h3><div id="nominal" class="number"></div></div>
-            <div><h3>最悪下限</h3><div id="min" class="number"></div></div><div><h3>最悪上限</h3><div id="max" class="number"></div></div>
+          <div class="endpoints">
+            <div class="endpoint"><div class="pick"><h3>最悪下限</h3><span id="min-pick"></span></div><div id="min-expanded" class="expanded" hidden></div><p class="math"><span id="min-expression"></span><strong id="min" class="number"></strong></p></div>
+            <div class="endpoint"><div class="pick"><h3>最悪上限</h3><span id="max-pick"></span></div><div id="max-expanded" class="expanded" hidden></div><p class="math"><span id="max-expression"></span><strong id="max" class="number"></strong></p></div>
           </div>
-          <div class="deviation"><span>基準からの偏差</span><strong id="variation"></strong></div>
+          <p id="endpoint-note"></p>
+          <p id="assessment"></p>
           <figure><figcaption id="chart-title">寸法和の範囲</figcaption>
-            <svg id="chart" width="100%" height="76" aria-labelledby="chart-title chart-note" role="img">
-              <line class="track" x1="5%" x2="95%" y1="36" y2="36"/>
-              <line id="interval" class="interval" y1="36" y2="36"/>
-              <g class="caps"><line id="cap-low" y1="28" y2="44"/><line id="cap-high" y1="28" y2="44"/></g>
-              <g id="zero-mark"><line id="zero-axis" y1="7" y2="51"/><text id="zero-text" y="68">0 mm</text></g>
-              <line id="nominal-stem" class="stem" y1="16" y2="35"/><circle id="nominal-dot" class="dot" cy="15" r="4"/>
+            <svg id="chart" width="100%" height="54" role="img" aria-labelledby="chart-title" aria-describedby="chart-description chart-note">
+              <desc id="chart-description"></desc>
+              <line class="track" x1="7%" x2="93%" y1="28" y2="28"/>
+              <line id="interval" class="interval" y1="28" y2="28"/>
+              <g class="caps"><line id="cap-low" y1="21" y2="35"/><line id="cap-high" y1="21" y2="35"/></g>
+              <g id="zero-mark"><line id="zero-axis" y1="3" y2="39"/><text id="zero-text" y="51">0 mm</text></g>
+              <line id="nominal-stem" class="stem" y1="10" y2="23"/><circle id="nominal-dot" class="dot" cy="9" r="3.5"/>
             </svg><p id="chart-note"></p>
           </figure>
-          <p id="assessment"></p>
-          <h3 class="subhead">寸法ごとの寄与</h3><div id="contributions"></div>
-          <details class="equations" id="equations"><summary>代入式を表示</summary><pre id="substitution"></pre></details>
+          <div class="reference"><div><h3 id="nominal-label">基準寸法和</h3><strong id="nominal" class="number"></strong></div><div><h3>基準からの偏差</h3><strong id="variation"></strong></div></div>
+          <div class="result-actions"><a href="#editor">寸法を編集</a><details class="equations" id="equations"><summary>代入式を表示</summary><pre id="substitution"></pre></details></div>
         </div>
-        <p class="verification">計算は入力した寸法範囲に基づきます。実部品の寸法と組付けは未検証です。</p>
+      </section>
+      <section id="editor" class="panel" aria-labelledby="editor-title" tabindex="-1">
+        <header class="panel-head"><h2 id="editor-title">寸法の入力</h2><span class="unit">単位 mm</span></header>
+        <div id="rows"></div>
+        <div class="row-actions"><button type="button" id="add-row">＋ 寸法を追加</button><span id="row-count"></span></div>
+        <p id="status" role="status" aria-live="polite" aria-atomic="true">計算画面を読み込み中です。</p>
+        <details class="input-guide"><summary>数値の書き方</summary><p>基準長さに、下側偏差・上側偏差をそれぞれ加えます。対称公差は大きさを 1 つ入力します。</p><p>整数部は 12 桁、小数部は 6 桁まで。小数点は半角の「.」です。例：10、.08、−.004。指数表記、カンマ、桁区切りは使えません。非対称公差の両偏差は同じ符号でも入力できます。</p></details>
+        <a class="return" href="#results">計算結果に戻る</a>
+        <noscript><p>計算には JavaScript を有効にしてください。</p></noscript>
       </section>
     </div>
+    <section id="part-report" aria-labelledby="parts-title" hidden><h2 id="parts-title">寸法ごとの寄与</h2><div id="contributions"></div></section>
+    <p class="verification">計算は入力した寸法範囲に基づきます。実部品の寸法と組付けは未検証です。</p>
   </main>
   <template id="row-template">
     <fieldset class="dimension"><legend></legend>
-      <div class="row-head"><span class="row-role"></span><button type="button" class="remove">削除</button></div>
+      <div class="row-head"><strong class="row-letter"></strong> <span class="row-role"></span></div>
       <div class="fields">
         <label class="name-field">寸法名<input data-key="name" type="text" autocomplete="off" placeholder="寸法名"></label>
         <label>演算<select data-key="sign"><option value="+">＋ 加算</option><option value="-">− 減算</option></select></label>
@@ -63,7 +66,7 @@
         <label data-part="symmetric">公差の大きさ t <small>mm</small><input data-key="tolerance" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
         <label data-part="asymmetric">下側偏差 <small>mm</small><input data-key="lower" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
         <label data-part="asymmetric">上側偏差 <small>mm</small><input data-key="upper" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"></label>
-      </div><p class="row-error" hidden></p>
+      </div><p class="row-error" hidden></p><button type="button" class="remove">削除</button>
     </fieldset>
   </template>
   <script type="module">
