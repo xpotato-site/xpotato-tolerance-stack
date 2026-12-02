@@ -4,6 +4,7 @@ export function start(model) {
   const area = id('rows');
   const preset = id('preset');
   const mode = id('mode');
+  const letter = index => String.fromCharCode(65 + index);
   let rows = [];
 
   function element(tag, text, className) {
@@ -29,6 +30,7 @@ export function start(model) {
       const card = id('row-template').content.firstElementChild.cloneNode(true);
       card.dataset.index = String(index);
       card.querySelector('legend').textContent = `寸法 ${n}`;
+      card.querySelector('.row-letter').textContent = letter(index);
       const remove = card.querySelector('.remove');
       remove.id = `remove-${n}`;
       remove.disabled = rows.length <= MIN_ROWS;
@@ -53,16 +55,52 @@ export function start(model) {
   const mm = value => `${format(value)} ${UNIT}`;
   const pair = (a, b, formatter = format) => `${formatter(a)} ～ ${formatter(b)} ${UNIT}`;
 
+  function showEndpoints(result, fullText) {
+    const { parts } = result;
+    const isPair = parts.length === 2;
+    // Display the two endpoint blocks from equations(). Keep its numbers, operators and row order.
+    const blocks = fullText.split('\n\n');
+    for (const [index, key] of ['min', 'max'].entries()) {
+      const low = key === 'min';
+      const pick = id(`${key}-pick`);
+      const expanded = id(`${key}-expanded`);
+      const expression = id(`${key}-expression`);
+      expanded.hidden = !isPair;
+      id(key).textContent = mm(result[key]);
+      if (!isPair) {
+        pick.textContent = low ? '加算は下端・減算は上端' : '加算は上端・減算は下端';
+        expanded.textContent = '';
+        expression.textContent = '';
+        continue;
+      }
+      pick.textContent = parts.map((part, i) => {
+        const plus = part.sign === '+';
+        const operator = plus ? (i ? ' + ' : '') : (i ? ' − ' : '−');
+        return `${operator}${letter(i)} ${plus === low ? '下端' : '上端'}`;
+      }).join('');
+      const [adjustments, dimensions] = blocks[2 + index].split('\n');
+      expanded.textContent = adjustments.slice(adjustments.indexOf(' = ') + 3);
+      expression.textContent = dimensions.trimStart().slice(0, dimensions.trimStart().lastIndexOf(' = ') + 3);
+    }
+    id('endpoint-note').textContent = parts.some(part => part.sign === '-')
+      ? '引く寸法が大きいほど、結果は小さくなります。'
+      : '加算では、各寸法の同じ側の端を使います。';
+  }
+
   function drawRange(result) {
     const { nominal, min, max } = result;
-    const left = min < nominal ? min : nominal;
-    const right = max > nominal ? max : nominal;
-    // Only drawing coordinates are quantized. All readouts use the original integers.
-    const position = value => right === left ? '50%' : `${5 + Number((value - left) * 90000n / (right - left)) / 1000}%`;
+    const clearance = result.mode === 'clearance';
+    let left = min < nominal ? min : nominal;
+    let right = max > nominal ? max : nominal;
+    if (clearance && left > 0n) left = 0n;
+    if (clearance && right < 0n) right = 0n;
+    // Quantize only SVG positions, after subtracting the origin in integer units.
+    const position = value => right === left ? '50%' : `${7 + Number((value - left) * 86000n / (right - left)) / 1000}%`;
     function vertical(key, value) {
       const line = id(key);
-      line.setAttribute('x1', position(value));
-      line.setAttribute('x2', position(value));
+      const x = position(value);
+      line.setAttribute('x1', x);
+      line.setAttribute('x2', x);
     }
     id('interval').setAttribute('x1', position(min));
     id('interval').setAttribute('x2', position(max));
@@ -78,19 +116,21 @@ export function start(model) {
       const x = position(0n);
       id('zero-text').setAttribute('x', x);
       const fraction = parseFloat(x);
-      id('zero-text').setAttribute('text-anchor', fraction < 12 ? 'start' : fraction > 88 ? 'end' : 'middle');
+      id('zero-text').setAttribute('text-anchor', fraction < 15 ? 'start' : fraction > 85 ? 'end' : 'middle');
       origin = '破線は 0 mm。';
     } else {
       origin = left > 0n ? '0 mm は図の左側です。' : '0 mm は図の右側です。';
     }
-    id('chart-title').textContent = result.mode === 'clearance' ? 'すきまの範囲（穴径 − 部品径）' : '符号付き寸法和の範囲';
-    id('chart-note').textContent = `両端の縦線は下限・上限、白丸は基準値です。${origin}`;
+    id('chart-title').textContent = clearance ? 'すきまの範囲（穴径 − 部品径）' : '符号付き寸法和の範囲';
+    id('chart-description').textContent = `下限 ${mm(min)}、上限 ${mm(max)}、基準値 ${mm(nominal)}。`;
+    const ends = min === max ? '下限と上限は同じ縦線です。' : '縦線は下限・上限。';
+    id('chart-note').textContent = `${ends}白丸は基準値。${origin}`;
   }
 
   const clearanceText = {
     negative: '入力範囲の全域で、すきまは負です（干渉）。',
     'negative-touch': '干渉または接触です。上限の 0 mm で接触します。',
-    crossing: '干渉の可能性があります。すきまが負なら干渉、0 mm で接触、正ならすきまがあります。',
+    crossing: '干渉の可能性があります。範囲は 0 mm をまたぎ、負なら干渉、0 mm で接触、正ならすきまがあります。',
     touch: '入力範囲の全域ですきまは 0 mm です（接触）。',
     'touch-positive': '下限の 0 mm で接触し、それより上では正のすきまがあります。',
     positive: '入力範囲の全域で、正のすきまがあります。'
@@ -102,7 +142,7 @@ export function start(model) {
       const card = element('article', '', 'contribution');
       const operation = part.sign === '+' ? '加算' : '減算';
       const name = part.name || `寸法 ${i + 1}`;
-      card.append(element('h4', `${i + 1}. ${name}（${operation}）`));
+      card.append(element('h3', `${i + 1}. ${name}（${operation}）`));
       const list = element('dl', '', 'break-grid');
       const fields = [
         ['下側偏差 / 上側偏差', pair(part.lower, part.upper, signed)],
@@ -129,8 +169,11 @@ export function start(model) {
 
   function clearReport() {
     id('report').hidden = true;
+    id('part-report').hidden = true;
     id('empty-result').hidden = false;
-    for (const key of ['nominal', 'min', 'max', 'variation', 'assessment', 'substitution', 'contributions', 'chart-note']) id(key).replaceChildren();
+    for (const key of ['nominal', 'min', 'max', 'variation', 'assessment', 'substitution', 'contributions', 'chart-note', 'chart-description', 'endpoint-note', 'min-pick', 'max-pick', 'min-expression', 'max-expression', 'min-expanded', 'max-expanded']) {
+      id(key).replaceChildren();
+    }
   }
 
   function refresh() {
@@ -162,22 +205,23 @@ export function start(model) {
       status(message, 'invalid');
       return;
     }
+    const fullText = equations(result);
+    showEndpoints(result, fullText);
     id('nominal-label').textContent = result.mode === 'clearance' ? '基準すきま' : '基準寸法和';
     id('nominal').textContent = mm(result.nominal);
-    id('min').textContent = mm(result.min);
-    id('max').textContent = mm(result.max);
     id('variation').textContent = pair(result.lowerDeviation, result.upperDeviation, signed);
     id('assessment').textContent = result.mode === 'clearance' ? clearanceText[result.clearance] : '符号は寸法和の向きを表します。0 mm は、加算分と減算分が等しい位置です。';
     drawRange(result);
     contributions(result.parts);
-    id('substitution').textContent = equations(result);
+    id('substitution').textContent = fullText;
     id('empty-result').hidden = true;
     id('report').hidden = false;
+    id('part-report').hidden = false;
     status('入力は有効です。指定した範囲で計算しました。', 'valid');
   }
 
   function modeHelp() {
-    id('mode-help').textContent = mode.value === 'clearance' ? '穴径を加算、部品径を減算する 2 行で計算します。すきま 0 mm は接触です。' : '寸法を 2～8 行で指定します。減算する寸法は、上限が寸法和の下限に効きます。';
+    id('mode-help').textContent = mode.value === 'clearance' ? '穴径（＋）から部品径（−）を引きます。' : '寸法は 2～8 行。A − B を試すには「穴と軸のすきま」を選びます。';
   }
 
   function restore() {
